@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Speaking Test</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f9ff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    h1 {
+      color: #1e3a8a;
+      margin-bottom: 20px;
+    }
+    .container {
+      background: #fff;
+      border-radius: 15px;
+      padding: 20px;
+      max-width: 600px;
+      width: 100%;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+    .progress-bar {
+      background: #e5e7eb;
+      border-radius: 8px;
+      overflow: hidden;
+      height: 12px;
+      margin-bottom: 20px;
+    }
+    .progress {
+      background: linear-gradient(90deg, #2563eb, #1d4ed8);
+      height: 12px;
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+    .question {
+      font-size: 20px;
+      color: #333;
+      margin-bottom: 20px;
+      animation: fadeIn 0.5s ease;
+      line-height: 1.5;
+    }
+    button {
+      padding: 12px 24px;
+      margin: 10px;
+      font-size: 16px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+    }
+    button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    .start-btn { background: #2563eb; color: #fff; animation: pulse 2s infinite; }
+    .stop-btn { background: #dc2626; color: #fff; }
+    .next-btn { background: #16a34a; color: #fff; }
+
+    #timer { margin-top: 10px; color: #555; }
+    #result { margin-top: 20px; font-size: 18px; color: #16a34a; white-space: pre-line; }
+
+    @keyframes fadeIn { from {opacity:0;transform:translateY(10px);} to {opacity:1;transform:translateY(0);} }
+    @keyframes pulse { 0% {transform:scale(1);} 50% {transform:scale(1.05);} 100% {transform:scale(1);} }
+  </style>
+</head>
+<body>
+  <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 20px;">
+  <img src="./photo_2025-08-27_13-24-32 (2).jpg" alt="Speaking Zone Logo" style="border-radius: 50000px; height: 100px; width: 100px;">
+  <h1>Speaking Test</h1>
+  </div>
+  <div id="app" class="container">
+    <div class="progress-bar">
+      <div class="progress" :style="{width: progress+'%'}"></div>
+    </div>
+    <div class="question">{{ currentQuestionText }}</div>
+    <button v-if="!testStarted" class="start-btn" @click="startTest">Boshlash</button>
+    <button v-if="testStarted && !recording && !testFinished" class="start-btn" @click="startListening">🎤 Gapirishni boshlash</button>
+    <button v-if="recording" class="stop-btn" @click="stopListening">⏹ To‘xtatish</button>
+    <button v-if="!recording && testStarted && !testFinished" class="next-btn" @click="nextQuestion">Keyingi savol →</button>
+    <div id="timer" v-if="testStarted && !testFinished">Vaqt: {{timeLeft}} s</div>
+    <div id="result">{{ resultText }}</div>
+  </div>
+
+<script>
+const { createApp, ref, computed } = Vue;
+
+createApp({
+  setup() {
+    const levels = ["A0","A1","A2","B1","B2","C1","C2"];
+
+    // Har darajadan 10 savol tayyorlash
+    const questionsByLevel = {
+      A0: ["Introduce yourself", "Say your name", "Say your age", "Say your favorite color", "Say your favorite food", "Say your country", "Say your city", "Say hello", "Say goodbye", "Say your favorite number"],
+      A1: ["Describe your daily routine", "Talk about your favorite food", "Describe your family", "Talk about your house", "Describe your pet", "Talk about your morning", "Describe your favorite color", "Talk about your weekend", "Describe a friend", "Talk about your school"],
+      A2: ["Describe a memorable holiday", "Talk about a hobby", "Explain your morning routine", "Describe your favorite subject", "Talk about your city", "Describe a festival you enjoy", "Talk about your favorite sport", "Describe your favorite movie", "Explain a typical day", "Talk about your last vacation"],
+      B1: ["Discuss the advantages of social media", "Explain how technology has changed education", "Describe an important event in your life", "Talk about your goals", "Describe a person you admire", "Explain your future plans", "Discuss environmental issues", "Talk about a book you read", "Describe your favorite place", "Explain your opinion about learning English"],
+      B2: ["Debate the impact of artificial intelligence on society", "Discuss climate change effects", "Describe your dream job", "Talk about your cultural traditions", "Explain how to prepare your favorite meal", "Describe a difficult experience", "Talk about your achievements", "Explain a complex hobby", "Discuss your favorite movie in detail", "Describe an invention that changed the world"],
+      C1: ["Analyze the benefits and drawbacks of remote work", "Discuss global economic issues", "Explain the role of technology in modern life", "Describe an influential historical figure", "Debate ethical dilemmas", "Analyze literature or art", "Discuss advanced scientific topics", "Explain political systems", "Describe cultural differences in depth", "Talk about advanced social issues"],
+      C2: ["Critically evaluate the impact of artificial intelligence", "Discuss advanced philosophical concepts", "Analyze global climate policies", "Explain complex economic theories", "Debate controversial social issues", "Describe advanced scientific research", "Evaluate historical events in depth", "Analyze literary masterpieces", "Explain technical inventions", "Discuss cutting-edge technology trends"]
+    };
+
+    // Tasodifiy 10 ta savol tanlash (har darajadan 1 ta)
+    let allQuestions = [];
+    levels.forEach(level=>{
+      const qList = questionsByLevel[level];
+      const randomIndex = Math.floor(Math.random() * qList.length);
+      allQuestions.push({level, text: qList[randomIndex]});
+    });
+    allQuestions.sort(()=>Math.random()-0.5); // tasodifiy tartib
+
+    const currentIndex = ref(-1);
+    const currentQuestionText = computed(()=>{
+      if(currentIndex.value<0) return "Savolni boshlash uchun pastdagi tugmani bosing";
+      if(currentIndex.value>=allQuestions.length) return "Test tugadi!";
+      return allQuestions[currentIndex.value].text;
+    });
+
+    const testStarted = ref(false);
+    const testFinished = ref(false);
+    const recording = ref(false);
+    const timeLeft = ref(0);
+    const resultText = ref("");
+    const progress = computed(()=> (currentIndex.value/ allQuestions.length)*100);
+
+    let recognition;
+    let timerInterval;
+    let spokenText="";
+    let scores=[];
+
+    function startTest(){
+      currentIndex.value=0;
+      testStarted.value=true;
+      testFinished.value=false;
+      scores=[];
+      loadQuestion();
+    }
+
+    function nextQuestion(){
+      currentIndex.value++;
+      if(currentIndex.value < allQuestions.length){
+        loadQuestion();
+      } else {
+        finishTest();
+      }
+    }
+
+    function loadQuestion(){
+      spokenText="";
+      resultText.value="";
+      let q = allQuestions[currentIndex.value];
+      speak(q.text);
+      // Vaqt darajaga qarab
+      if(q.level==='A0') timeLeft.value=5;
+      else if(q.level==='A1') timeLeft.value=10;
+      else if(q.level==='A2') timeLeft.value=20;
+      else if(q.level==='B1') timeLeft.value=30;
+      else if(q.level==='B2') timeLeft.value=40;
+      else if(q.level==='C1') timeLeft.value=45;
+      else if(q.level==='C2') timeLeft.value=50;
+    }
+
+    function speak(text){
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang='en-US';
+      speechSynthesis.speak(utter);
+    }
+
+    function startListening(){
+      if (!('webkitSpeechRecognition' in window)) {
+        alert("Brauzer speech recognition ni qo‘llamaydi.");
+        return;
+      }
+      recognition = new webkitSpeechRecognition();
+      recognition.lang='en-US';
+      recognition.continuous=true;
+      recognition.interimResults=false;
+
+      recognition.onresult = (event)=>{
+        spokenText += event.results[event.results.length-1][0].transcript + " ";
+        let levelNow=evaluateSpeaking(spokenText);
+        resultText.value=
+        "So‘zlar soni: "+spokenText.trim().split(/\s+/).length+
+        "\nMazmun balli: "+levelNow.meaningScore+"/100"+
+        "\n🎯 Sizning darajangiz: "+levelNow.level;
+      };
+
+      recognition.start();
+      startTimer();
+      recording.value=true;
+    }
+
+    function stopListening(){
+      if(recognition) recognition.stop();
+      clearInterval(timerInterval);
+      recording.value=false;
+      let levelNow=evaluateSpeaking(spokenText);
+      scores.push(levelNow.level);
+    }
+
+    function startTimer(){
+      clearInterval(timerInterval);
+      timerInterval=setInterval(()=>{
+        timeLeft.value--;
+        if(timeLeft.value<0){
+          clearInterval(timerInterval);
+          stopListening();
+        }
+      },1000);
+    }
+
+    function evaluateSpeaking(text){
+      const words=text.trim().split(/\s+/).length;
+      let keywords=["technology","education","food","routine","holiday","social media","AI","artificial intelligence","job","movie","book","school","festival","hobby","morning","weekend","place"];
+      let irrelevantKeywords=["home","house","room","family","friend","pet","color","age","number"];
+      let found=0;
+      keywords.forEach(k=>{
+        if(text.toLowerCase().includes(k)) found++;
+      });
+      // Agar keraksiz gaplar bo'lsa mazmun 0
+      let meaningless=false;
+      irrelevantKeywords.forEach(k=>{
+        if(text.toLowerCase().includes(k)) meaningless=true;
+      });
+      let meaningScore = meaningless ? 0 : Math.min(100, found*20);
+      let totalScore = words*2 + meaningScore;
+      let level;
+      if(totalScore<10) level="A0";
+      else if(totalScore<30) level="A1";
+      else if(totalScore<100) level="A2";
+      else if(totalScore<120) level="B1";
+      else if(totalScore<145) level="B2";
+      else if(totalScore<165) level="C1";
+      else level="C2";
+      return {level, meaningScore};
+    }
+
+    function finishTest(){
+      testFinished.value=true;
+      let levelCounts={};
+      scores.forEach(l=> levelCounts[l]=(levelCounts[l]||0)+1);
+      let best=Object.keys(levelCounts).reduce((a,b)=>levelCounts[a]>=levelCounts[b]?a:b);
+      resultText.value="✅ Test tugadi!\nSizning umumiy darajangiz: "+best;
+      speak("Your overall speaking level is " + best);
+    }
+
+    return {
+      currentQuestionText, startTest, nextQuestion,
+      startListening, stopListening,
+      timeLeft, resultText, testStarted, recording, testFinished, progress
+    }
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
